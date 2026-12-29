@@ -1,0 +1,19 @@
+{
+  "name": "Omni Studio — AI Video Maker",
+  "short_name": "Omni Studio",
+  "description": "Mobile-first AI video creator powered by Gemini Omni 1.2 Flash.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0d10",
+  "theme_color": "#0c0d10",
+  "lang": "hi-IN",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
