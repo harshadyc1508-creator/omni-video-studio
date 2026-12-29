@@ -5,6 +5,7 @@ const VIDEO_MODEL = "gemini-omni-1.2-flash";
 const IMAGE_MODEL = "gemini-nano-banana-2.1";
 const KEY_STORAGE = "omni_studio_gemini_api_key";
 const DIRECTOR_STORAGE = "omni_studio_director_config";
+const PREFS_STORAGE = "omni_studio_prefs";
 const LANG_STORAGE = "omni_studio_lang";
 
 const DEFAULT_MODELS = {
@@ -66,6 +67,14 @@ const I18N = {
     ratioLabel: "Aspect Ratio",
     resLabel: "Quality",
     durLabel: "Duration",
+    proSettingsTitle: "Pro Settings (Style, Camera, Voice, Rules)",
+    styleLabel: "Visual Style",
+    cameraLabel: "Camera Movement",
+    voiceToneLabel: "Hindi Narrator Voice Tone",
+    negativeRulesLabel: "Extra Safety / Negative Rules",
+    negativeRulesPlaceholder: "जैसे: No on-screen text, no modern clothes, keep face clean",
+    imageModelLabel: "Reference Image Model",
+    videoModelLabel: "Video Model",
     generatingTitle: "AI-to-AI पाइपलाइन चल रही है...",
     generatingDesc: "आमतौर पर 20–90 सेकंड लगते हैं।",
     directorWorking: "Director AI आपका cinematic prompt लिख रहा है...",
@@ -146,6 +155,14 @@ const I18N = {
     ratioLabel: "Aspect Ratio",
     resLabel: "Quality",
     durLabel: "Duration",
+    proSettingsTitle: "Pro Settings (Style, Camera, Voice, Rules)",
+    styleLabel: "Visual Style",
+    cameraLabel: "Camera Movement",
+    voiceToneLabel: "Hindi Narrator Voice Tone",
+    negativeRulesLabel: "Extra Safety / Negative Rules",
+    negativeRulesPlaceholder: "e.g. No on-screen text, no modern clothes, keep face clean",
+    imageModelLabel: "Reference Image Model",
+    videoModelLabel: "Video Model",
     generatingTitle: "AI-to-AI pipeline running...",
     generatingDesc: "Usually takes 20–90 seconds.",
     directorWorking: "Director AI is crafting your cinematic prompt...",
@@ -238,16 +255,28 @@ function loadDirectorConfig() {
   };
 }
 
+function loadPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS_STORAGE) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+const savedPrefs = loadPrefs();
+
 const state = {
   lang: localStorage.getItem(LANG_STORAGE) || "hi",
   apiKey: localStorage.getItem(KEY_STORAGE) || "",
   director: loadDirectorConfig(),
+  imageModel: savedPrefs.imageModel || IMAGE_MODEL,
+  videoModel: savedPrefs.videoModel || VIDEO_MODEL,
   lastDirectorPrompt: "",
   activeTab: "create",
   mode: "text",
-  aspectRatio: "9:16",
-  resolution: "720p",
-  duration: 10,
+  aspectRatio: savedPrefs.aspectRatio || "9:16",
+  resolution: savedPrefs.resolution || "720p",
+  duration: Number(savedPrefs.duration) || 10,
   firstFrame: null,
   lastFrame: null,
   currentVideo: null,
@@ -256,6 +285,28 @@ const state = {
   deferredPrompt: null,
   db: null
 };
+
+function savePrefs() {
+  try {
+    localStorage.setItem(
+      PREFS_STORAGE,
+      JSON.stringify({
+        imageModel: state.imageModel,
+        videoModel: state.videoModel,
+        aspectRatio: state.aspectRatio,
+        resolution: state.resolution,
+        duration: state.duration,
+        autoDirector: els.autoDirectorToggle.checked,
+        autoRefs: els.autoRefsToggle.checked,
+        voToggle: els.voToggle.checked,
+        style: els.styleSelect.value,
+        camera: els.cameraSelect.value,
+        voiceTone: els.voiceToneSelect.value,
+        negativeRules: els.negativeRulesInput.value.trim()
+      })
+    );
+  } catch {}
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -303,6 +354,10 @@ const els = {
   durationSlider: $("durationSlider"),
   durationValue: $("durationValue"),
   maxDurLabel: $("maxDurLabel"),
+  styleSelect: $("styleSelect"),
+  cameraSelect: $("cameraSelect"),
+  voiceToneSelect: $("voiceToneSelect"),
+  negativeRulesInput: $("negativeRulesInput"),
   progressCard: $("progressCard"),
   progressTitle: $("progressTitle"),
   progressDesc: $("progressDesc"),
@@ -340,6 +395,8 @@ const els = {
   paneDirector: $("paneDirector"),
   apiKeyInput: $("apiKeyInput"),
   toggleKeyVisibility: $("toggleKeyVisibility"),
+  imageModelSelect: $("imageModelSelect"),
+  videoModelInput: $("videoModelInput"),
   clearKeyBtn: $("clearKeyBtn"),
   saveKeyBtn: $("saveKeyBtn"),
   directorProvider: $("directorProvider"),
@@ -448,6 +505,8 @@ function openKeyModal(defaultTab = "video") {
   els.apiKeyInput.value = state.apiKey;
   els.apiKeyInput.type = "password";
   els.toggleKeyVisibility.textContent = t("show");
+  els.imageModelSelect.value = state.imageModel;
+  els.videoModelInput.value = state.videoModel;
 
   els.directorProvider.value = state.director.provider;
   els.directorKeyInput.value = state.director.apiKey;
@@ -711,7 +770,7 @@ async function generateReferenceImage(promptText, signal) {
       "x-goog-api-key": state.apiKey.trim()
     },
     body: JSON.stringify({
-      model: IMAGE_MODEL,
+      model: state.imageModel || IMAGE_MODEL,
       input: promptText,
       response_modalities: ["image"],
       response_format: {
@@ -959,14 +1018,23 @@ function buildDirectorUserMessage(rawIdea, isFollowup = false) {
           ? "No images uploaded yet — please plan 1 or 2 crisp photorealistic reference_images (character + empty setting) so the app can generate them after user approval."
           : "Text-to-video only (no uploaded reference images).";
 
+  const styleVal = els.styleSelect.value;
+  const cameraVal = els.cameraSelect.value;
+  const voiceToneVal = els.voiceToneSelect.value;
+  const negativeRules = els.negativeRulesInput.value.trim();
+
   return [
     `Task type: ${isFollowup ? "Edit/Extend existing video" : "New video generation"}`,
+    `Visual style: ${styleVal}`,
+    cameraVal && cameraVal !== "auto" ? `Preferred camera movement: ${cameraVal}` : "",
     `Aspect ratio: ${state.aspectRatio}`,
     `Duration: ${effectiveDuration}s`,
     `Resolution: ${state.resolution}`,
     `References: ${refDesc}`,
     `Include Hindi Voiceover: ${includeVo ? "YES" : "NO"}`,
+    includeVo ? `Hindi Narrator Voice Tone: ${voiceToneVal}` : "",
     voLine ? `Exact Hindi voiceover line to include: "${voLine}"` : includeVo ? "Write a short, powerful Hindi narration line matching the scene." : "",
+    negativeRules ? `Extra safety/negative rules: ${negativeRules}` : "",
     `User idea: ${rawIdea}`
   ]
     .filter(Boolean)
@@ -1124,8 +1192,8 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
         badge: `${plannedRefs.length} Image${plannedRefs.length > 1 ? "s" : ""} · Credits`,
         desc:
           state.lang === "hi"
-            ? `Director AI ने ${plannedRefs.length} reference image सुझाई हैं। क्या आप ${IMAGE_MODEL} से इन्हें बनाने के लिए अपने Gemini API credits इस्तेमाल करने की अनुमति देते हैं?`
-            : `Director AI recommends ${plannedRefs.length} reference image(s). Allow using your Gemini API credits (${IMAGE_MODEL}) to generate them?`,
+            ? `Director AI ने ${plannedRefs.length} reference image सुझाई हैं। क्या आप ${state.imageModel} से इन्हें बनाने के लिए अपने Gemini API credits इस्तेमाल करने की अनुमति देते हैं?`
+            : `Director AI recommends ${plannedRefs.length} reference image(s). Allow using your Gemini API credits (${state.imageModel}) to generate them?`,
         refs: plannedRefs,
         buttons: [
           {
@@ -1245,8 +1313,8 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
       badge: `${state.aspectRatio} · ${state.resolution} · ${effectiveDuration}s`,
       desc:
         state.lang === "hi"
-          ? `क्या आप ${VIDEO_MODEL} (${activeRefs.length} reference image(s) के साथ) से यह वीडियो बनाने के लिए अपने Gemini API credits इस्तेमाल करने की अनुमति देते हैं?`
-          : `Allow using your Gemini API credits (${VIDEO_MODEL}, ${activeRefs.length} reference image(s)) to generate this video?`,
+          ? `क्या आप ${state.videoModel} (${activeRefs.length} reference image(s) के साथ) से यह वीडियो बनाने के लिए अपने Gemini API credits इस्तेमाल करने की अनुमति देते हैं?`
+          : `Allow using your Gemini API credits (${state.videoModel}, ${activeRefs.length} reference image(s)) to generate this video?`,
       promptPreview: finalPrompt,
       buttons: [
         {
@@ -1312,7 +1380,7 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
     }
 
     const body = {
-      model: VIDEO_MODEL,
+      model: state.videoModel || VIDEO_MODEL,
       input,
       response_format: {
         type: "video",
@@ -1539,7 +1607,10 @@ function bindEvents() {
       return;
     }
     state.apiKey = val;
+    state.imageModel = els.imageModelSelect.value || IMAGE_MODEL;
+    state.videoModel = els.videoModelInput.value.trim() || VIDEO_MODEL;
     localStorage.setItem(KEY_STORAGE, val);
+    savePrefs();
     updateKeyStatusUI();
     closeKeyModal();
     showToast(t("toastKeySaved"));
@@ -1693,6 +1764,7 @@ function bindEvents() {
     els.ratioGroup.querySelectorAll(".seg-btn").forEach((b) =>
       b.classList.toggle("active", b === btn)
     );
+    savePrefs();
   });
 
   els.resGroup.addEventListener("click", (e) => {
@@ -1702,11 +1774,25 @@ function bindEvents() {
     els.resGroup.querySelectorAll(".seg-btn").forEach((b) =>
       b.classList.toggle("active", b === btn)
     );
+    savePrefs();
   });
 
   els.durationSlider.addEventListener("input", () => {
     state.duration = Number(els.durationSlider.value);
     els.durationValue.textContent = `${state.duration}s`;
+    savePrefs();
+  });
+
+  [
+    els.voToggle,
+    els.autoDirectorToggle,
+    els.autoRefsToggle,
+    els.styleSelect,
+    els.cameraSelect,
+    els.voiceToneSelect,
+    els.negativeRulesInput
+  ].forEach((node) => {
+    node.addEventListener("change", savePrefs);
   });
 
   els.generateBtn.addEventListener("click", () => {
@@ -1762,7 +1848,33 @@ function bindEvents() {
   });
 }
 
+function restoreSavedPrefsUI() {
+  if (typeof savedPrefs.autoDirector === "boolean") {
+    els.autoDirectorToggle.checked = savedPrefs.autoDirector;
+  }
+  if (typeof savedPrefs.autoRefs === "boolean") {
+    els.autoRefsToggle.checked = savedPrefs.autoRefs;
+  }
+  if (typeof savedPrefs.voToggle === "boolean") {
+    els.voToggle.checked = savedPrefs.voToggle;
+  }
+  if (savedPrefs.style) els.styleSelect.value = savedPrefs.style;
+  if (savedPrefs.camera) els.cameraSelect.value = savedPrefs.camera;
+  if (savedPrefs.voiceTone) els.voiceToneSelect.value = savedPrefs.voiceTone;
+  if (savedPrefs.negativeRules) els.negativeRulesInput.value = savedPrefs.negativeRules;
+
+  els.ratioGroup.querySelectorAll(".seg-btn").forEach((b) =>
+    b.classList.toggle("active", b.dataset.ratio === state.aspectRatio)
+  );
+  els.resGroup.querySelectorAll(".seg-btn").forEach((b) =>
+    b.classList.toggle("active", b.dataset.res === state.resolution)
+  );
+  els.durationSlider.value = String(state.duration);
+  els.durationValue.textContent = `${state.duration}s`;
+}
+
 async function init() {
+  restoreSavedPrefsUI();
   bindEvents();
   updateKeyStatusUI();
   updatePromptMeta();
