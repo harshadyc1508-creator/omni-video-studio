@@ -1,15 +1,40 @@
-/* Omni Studio — Mobile AI Video Maker (Gemini Omni 1.2 Flash) */
+/* Omni Studio — Mobile AI Video Maker (AI-to-AI Director → Gemini Omni 1.2 Flash) */
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const VIDEO_MODEL = "gemini-omni-1.2-flash";
-const PROMPT_MODEL = "gemini-helium";
 const KEY_STORAGE = "omni_studio_gemini_api_key";
+const DIRECTOR_STORAGE = "omni_studio_director_config";
 const LANG_STORAGE = "omni_studio_lang";
+
+const DEFAULT_MODELS = {
+  gemini: "gemini-helium",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-sonnet-4-20250514",
+  custom: "openai/gpt-4o-mini"
+};
+
+const DIRECTOR_SYSTEM_PROMPT = `You are an elite cinematic AI Video Director specializing in writing flawless prompts for Gemini Omni 1.2 Flash.
+Your job is to collaborate directly with the Video AI so the user gets an error-free, cinema-grade video on the first try.
+
+Always follow these CRITICAL Omni Flash rules:
+1. Never use bracket tags like [Refs: ...]. Instead bind uploaded reference images with clear natural language ("Use the first reference image for..., second reference image for...").
+2. Never put buzzword clutter ("85mm lens, 24fps, zero haze, zero stutter, no morphing"). Write pure visual action, camera movement, lighting, and atmosphere.
+3. Break the video duration into clear sequential timestamp beats (e.g. [0-5s], [5-10s], [10-15s] scaled to the requested duration).
+4. Spatial & Subject Isolation: If there are two fighters/archers, separate them by screen side (LEFT vs RIGHT) or separate timed cuts so they never merge or freeze. State arrow/motion direction clearly (LEFT to RIGHT, RIGHT to LEFT).
+5. Fire Isolation Rule: Whenever fire/flames appear on an object or tail (like Hanuman's tail), explicitly add a CRITICAL FIRE RULE stating ONLY the white cloth-wrapped tip burns and the character's face, skin, fur, shoulders, chest, arms, legs, and clothes stay completely clean and unharmed.
+6. If hands are bound in chains or empty, explicitly state not to show weapons/props from the reference image.
+7. Voiceover Rule: When Hindi voiceover is enabled, write the exact narration in natural dramatic Hindi under "Voiceover & Audio (native Hindi)" with timestamps, and explicitly specify that the on-screen character keeps their mouth closed (does NOT speak on camera) unless dialogue was explicitly requested. Keep voiceover loud and clear above music/SFX. When Hindi voiceover is disabled, write "No dialogue."
+
+Respond with ONLY valid JSON (no markdown fences, no commentary outside JSON):
+{
+  "summary": "1 short line in Hindi summarizing the shot plan for the user",
+  "prompt": "The complete, ready-to-send English Omni Flash prompt with timestamps and audio/voiceover section"
+}`;
 
 const I18N = {
   hi: {
-    subtitle: "Gemini Omni 1.2 Flash",
-    addKey: "API Key",
+    subtitle: "AI Director → Omni 1.2 Flash",
+    addKey: "API Keys",
     keyReady: "Connected",
     installTitle: "फोन में App इंस्टॉल करें",
     installDesc: "Home screen से एक टैप में खोलें",
@@ -19,9 +44,14 @@ const I18N = {
     modeText: "Text → Video",
     modeImage: "Photo → Video",
     promptLabel: "वीडियो का idea लिखें",
+    copyBtn: "Copy",
     polishBtn: "AI से बेहतर बनाएँ",
-    promptPlaceholder: "उदाहरण: बारिश में भीगती मुंबई की सड़क, निऑन लाइट्स, सिनेमाई ड्रोन शॉट और हल्की लो-फाई म्यूज़िक...",
+    promptPlaceholder: "बस अपना simple idea लिखें (हिंदी / English में) — Auto Director खुद cinematic prompt बनाकर Video AI को भेज देगा...",
     clear: "Clear",
+    voLabel: "Native Hindi Voiceover जोड़ें",
+    voPlaceholder: "(Optional) exact Hindi line लिखें — खाली छोड़ें तो AI खुद लिखेगा",
+    autoDirectorTitle: "Auto Director → Video AI",
+    autoDirectorSub: "Director AI खुद prompt बनाकर सीधा Video AI को देगा",
     framesLabel: "फ़ोटो चुनें (Gallery / Camera)",
     framesHint: "Start + Optional End",
     startFrame: "Start Photo",
@@ -30,8 +60,11 @@ const I18N = {
     ratioLabel: "Aspect Ratio",
     resLabel: "Quality",
     durLabel: "Duration",
-    generatingTitle: "AI वीडियो बन रहा है...",
+    generatingTitle: "AI-to-AI पाइपलाइन चल रही है...",
     generatingDesc: "आमतौर पर 20–90 सेकंड लगते हैं।",
+    directorWorking: "Director AI आपका cinematic prompt लिख रहा है...",
+    videoWorking: "Director ने prompt भेज दिया — Video AI बना रहा है...",
+    agentLogTitle: "AI-to-AI Live बातचीत",
     cancel: "Cancel",
     errorTitle: "वीडियो नहीं बन पाया",
     resultLabel: "आपका AI वीडियो तैयार है",
@@ -43,8 +76,18 @@ const I18N = {
     emptyTitle: "अभी कोई वीडियो सेव नहीं है",
     emptyDesc: "जो भी वीडियो आप बनाएँगे, वे आपके फोन के browser में यहाँ सेव रहेंगे।",
     generateBtn: "Generate AI Video",
-    keyModalTitle: "Gemini API Key सेट करें",
+    keyModalTitle: "AI API Keys सेट करें",
+    tabVideoAi: "Video AI (Gemini)",
+    tabDirectorAi: "Director AI (Writer)",
     keyModalDesc: "आपकी API key सिर्फ़ आपके फोन के browser (localStorage) में सेव रहती है और सीधे Google Gemini API से जुड़ती है।",
+    directorModalDesc: "Director AI आपके simple idea को cinematic timestamps + voiceover prompt में बदलता है और सीधा Video AI को भेजता है।",
+    providerLabel: "Provider चुनें",
+    directorKeyLabel: "Director API Key",
+    modelLabel: "Model Name",
+    baseUrlLabel: "Base URL (Chat Completions)",
+    resetBtn: "Reset",
+    saveDirector: "Save Director",
+    directorCorsNote: "सुरक्षा: यह key भी सिर्फ़ आपके फोन (localStorage) में रहती है। Claude में direct browser header automatically जुड़ता है।",
     show: "Show",
     hide: "Hide",
     getKeyLink: "Google AI Studio से API key लें ↗",
@@ -52,11 +95,15 @@ const I18N = {
     saveKey: "Save Key",
     billingNote: "नोट: gemini-omni-1.2-flash वीडियो जनरेशन के लिए Gemini API paid quota/billing वाली key आवश्यक हो सकती है।",
     toastNeedKey: "पहले अपनी Gemini API Key सेव करें।",
-    toastKeySaved: "API Key सेव हो गई!",
-    toastKeyRemoved: "API Key हटा दी गई।",
+    toastNeedDirectorKey: "पहले Director AI की API Key सेव करें।",
+    toastKeySaved: "Gemini API Key सेव हो गई!",
+    toastKeyRemoved: "Gemini API Key हटा दी गई।",
+    toastDirectorSaved: "Director AI सेव हो गया!",
+    toastDirectorReset: "Director AI Gemini default पर reset हो गया।",
     toastNeedPrompt: "कृपया वीडियो के लिए कुछ लिखें।",
     toastNeedImage: "Photo → Video मोड में Start Photo चुनें।",
     toastPolished: "Prompt बेहतर बन गया!",
+    toastCopied: "Prompt copy हो गया!",
     toastCancelled: "जनरेशन रोक दिया गया।",
     toastDownloaded: "वीडियो डाउनलोड हो गया!",
     toastShared: "Share sheet खुल गई।",
@@ -65,8 +112,8 @@ const I18N = {
     useBtn: "Edit"
   },
   en: {
-    subtitle: "Gemini Omni 1.2 Flash",
-    addKey: "API Key",
+    subtitle: "AI Director → Omni 1.2 Flash",
+    addKey: "API Keys",
     keyReady: "Connected",
     installTitle: "Install on Android",
     installDesc: "Launch in one tap from your Home screen",
@@ -75,10 +122,15 @@ const I18N = {
     tabLibrary: "Library",
     modeText: "Text → Video",
     modeImage: "Photo → Video",
-    promptLabel: "Describe your video",
+    promptLabel: "Describe your video idea",
+    copyBtn: "Copy",
     polishBtn: "Polish with AI",
-    promptPlaceholder: "Example: Rainy Mumbai street at night with neon reflections, smooth drone shot and soft lo-fi music...",
+    promptPlaceholder: "Write a simple idea in Hindi or English — Auto Director crafts a cinematic prompt and hands it straight to Video AI...",
     clear: "Clear",
+    voLabel: "Include Native Hindi Voiceover",
+    voPlaceholder: "(Optional) exact Hindi line — leave blank to auto-write",
+    autoDirectorTitle: "Auto Director → Video AI",
+    autoDirectorSub: "Director AI writes the prompt & sends it straight to Video AI",
     framesLabel: "Pick Photos (Gallery / Camera)",
     framesHint: "Start + Optional End",
     startFrame: "Start Photo",
@@ -87,8 +139,11 @@ const I18N = {
     ratioLabel: "Aspect Ratio",
     resLabel: "Quality",
     durLabel: "Duration",
-    generatingTitle: "Generating AI video...",
+    generatingTitle: "AI-to-AI pipeline running...",
     generatingDesc: "Usually takes 20–90 seconds.",
+    directorWorking: "Director AI is crafting your cinematic prompt...",
+    videoWorking: "Director handed off prompt — Video AI is generating...",
+    agentLogTitle: "Live AI-to-AI Conversation",
     cancel: "Cancel",
     errorTitle: "Could not generate video",
     resultLabel: "Your AI video is ready",
@@ -100,8 +155,18 @@ const I18N = {
     emptyTitle: "No saved videos yet",
     emptyDesc: "Every video you generate is saved locally in your browser here.",
     generateBtn: "Generate AI Video",
-    keyModalTitle: "Set Gemini API Key",
+    keyModalTitle: "Configure AI API Keys",
+    tabVideoAi: "Video AI (Gemini)",
+    tabDirectorAi: "Director AI (Writer)",
     keyModalDesc: "Your API key stays only in your device browser (localStorage) and talks directly to the Google Gemini API.",
+    directorModalDesc: "Director AI turns your simple idea into a timed cinematic prompt with voiceover and passes it directly to Video AI.",
+    providerLabel: "Choose Provider",
+    directorKeyLabel: "Director API Key",
+    modelLabel: "Model Name",
+    baseUrlLabel: "Base URL (Chat Completions)",
+    resetBtn: "Reset",
+    saveDirector: "Save Director",
+    directorCorsNote: "Privacy: This key also stays strictly in your browser (localStorage). Claude direct-browser header is included automatically.",
     show: "Show",
     hide: "Hide",
     getKeyLink: "Get an API key from Google AI Studio ↗",
@@ -109,11 +174,15 @@ const I18N = {
     saveKey: "Save Key",
     billingNote: "Note: Video generation with gemini-omni-1.2-flash may require a Gemini API key with paid quota/billing enabled.",
     toastNeedKey: "Please save your Gemini API key first.",
-    toastKeySaved: "API key saved!",
-    toastKeyRemoved: "API key removed.",
-    toastNeedPrompt: "Please enter a video prompt.",
+    toastNeedDirectorKey: "Please save your Director AI API key first.",
+    toastKeySaved: "Gemini API key saved!",
+    toastKeyRemoved: "Gemini API key removed.",
+    toastDirectorSaved: "Director AI saved!",
+    toastDirectorReset: "Director AI reset to Gemini default.",
+    toastNeedPrompt: "Please enter a video idea or prompt.",
     toastNeedImage: "Please pick a Start Photo for Photo → Video mode.",
     toastPolished: "Prompt polished!",
+    toastCopied: "Prompt copied!",
     toastCancelled: "Generation cancelled.",
     toastDownloaded: "Video downloaded!",
     toastShared: "Opened share sheet.",
@@ -124,30 +193,63 @@ const I18N = {
 };
 
 const IDEAS = {
-  rainy_street: "A cinematic continuous tracking shot of a rainy Mumbai street at night, glowing neon signs reflecting on wet asphalt, yellow-and-black taxis moving softly through mist, warm street food stall steam, gentle rain sounds and lo-fi ambient beat, no dialogue.",
-  coffee_ad: "Macro commercial shot of hot espresso pouring in slow motion into a matte ceramic glass cup on a sunlit wooden cafe table, golden morning sunbeams, delicate steam swirling, crisp cafe ambient sounds, upbeat minimal background music.",
-  himalaya: "Sweeping aerial drone shot flying smoothly above misty snow-capped Himalayan peaks at golden sunrise, drifting valley clouds below, warm sunlight catching the ridges, majestic calm cinematic orchestral underscore, no dialogue.",
-  cyberpunk: "Low-angle tracking shot of a sleek futuristic electric sports car speeding across a neon-lit flyover at twilight, light trails reflecting on rain-slicked road, subtle synthwave pulse, dynamic smooth camera movement."
+  ravana_throne: {
+    idea: "लंका के सोने के सिंहासन पर बैठा रावण गुस्से में आगे झुकता है और हनुमान को ज़ंजीरों में बाँधकर दरबार में लाने का आदेश देता है।",
+    vo: "रावण को लगा था आग हनुमान का अपमान करेगी। अपने सोने के सिंहासन से लंकापति ने श्री राम के दूत हनुमान को ज़ंजीरों में बाँधकर दरबार में लाने का आदेश दिया।"
+  },
+  hanuman_fire: {
+    idea: "रावण के दरबार में ज़ंजीरों में बँधे हनुमान की सिर्फ़ पूँछ की नोक पर आग लगती है। हनुमान शांत मुस्कुराते हैं, लोहे की ज़ंजीरें तोड़कर ऊपर छलांग लगाते हैं।",
+    vo: "घमंड में अंधे रावण ने हनुमान की पूँछ में आग लगवा दी। हनुमान चीखे नहीं—वो मुस्कुराए, और लोहे की ज़ंजीरें तोड़ डालीं।"
+  },
+  arjun_karna: {
+    idea: "महाभारत युद्ध के मैदान में सूर्यास्त के समय अर्जुन बाएँ ओर से सुनहरा तीर और कर्ण दाएँ ओर से अग्नि तीर चलाते हैं, दोनों तीर बीच हवा में टकराकर चिंगारियाँ उड़ाते हैं।",
+    vo: "दो महायोद्धा, दो अजेय बाण—जब अर्जुन और कर्ण के तीर हवा में टकराए, तो पूरी रणभूमि काँप उठी।"
+  },
+  rainy_street: {
+    idea: "बारिश में भीगती मुंबई की रात की सड़क, निऑन लाइट्स पानी पर चमक रही हैं, पीली-काली टैक्सी गुज़रती हुई, स्मूथ ड्रोन शॉट और हल्की लो-फाई म्यूज़िक।",
+    vo: "बारिश की हर बूँद में, मुंबई की यह रात एक नई कहानी कहती है।"
+  }
 };
+
+function loadDirectorConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DIRECTOR_STORAGE) || "null");
+    if (saved && saved.provider) {
+      return {
+        provider: saved.provider,
+        apiKey: saved.apiKey || "",
+        model: saved.model || DEFAULT_MODELS[saved.provider] || DEFAULT_MODELS.gemini,
+        baseUrl: saved.baseUrl || "https://openrouter.ai/api/v1/chat/completions"
+      };
+    }
+  } catch {}
+  return {
+    provider: "gemini",
+    apiKey: "",
+    model: DEFAULT_MODELS.gemini,
+    baseUrl: "https://openrouter.ai/api/v1/chat/completions"
+  };
+}
 
 const state = {
   lang: localStorage.getItem(LANG_STORAGE) || "hi",
   apiKey: localStorage.getItem(KEY_STORAGE) || "",
+  director: loadDirectorConfig(),
+  lastDirectorPrompt: "",
   activeTab: "create",
   mode: "text",
   aspectRatio: "9:16",
   resolution: "720p",
   duration: 10,
-  firstFrame: null, // { data: base64, mimeType, previewUrl }
+  firstFrame: null,
   lastFrame: null,
-  currentVideo: null, // { blob, url, mimeType, interactionId, prompt, meta }
+  currentVideo: null,
   abortController: null,
   timerHandle: null,
   deferredPrompt: null,
   db: null
 };
 
-// DOM References
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -169,7 +271,12 @@ const els = {
   promptInput: $("promptInput"),
   promptCount: $("promptCount"),
   clearPromptBtn: $("clearPromptBtn"),
+  copyPromptBtn: $("copyPromptBtn"),
   polishBtn: $("polishBtn"),
+  voToggle: $("voToggle"),
+  voInput: $("voInput"),
+  autoDirectorToggle: $("autoDirectorToggle"),
+  directorStatusSub: $("directorStatusSub"),
   ideasRow: $("ideasRow"),
   imageCard: $("imageCard"),
   firstFrameInput: $("firstFrameInput"),
@@ -189,8 +296,13 @@ const els = {
   durationValue: $("durationValue"),
   maxDurLabel: $("maxDurLabel"),
   progressCard: $("progressCard"),
+  progressTitle: $("progressTitle"),
+  progressDesc: $("progressDesc"),
   elapsedTimer: $("elapsedTimer"),
   cancelBtn: $("cancelBtn"),
+  agentLogCard: $("agentLogCard"),
+  agentLog: $("agentLog"),
+  copyDirectorPromptBtn: $("copyDirectorPromptBtn"),
   errorCard: $("errorCard"),
   errorMessage: $("errorMessage"),
   resultCard: $("resultCard"),
@@ -207,14 +319,25 @@ const els = {
   generateBtn: $("generateBtn"),
   keyModal: $("keyModal"),
   closeKeyModal: $("closeKeyModal"),
+  modalTabVideo: $("modalTabVideo"),
+  modalTabDirector: $("modalTabDirector"),
+  paneVideo: $("paneVideo"),
+  paneDirector: $("paneDirector"),
   apiKeyInput: $("apiKeyInput"),
   toggleKeyVisibility: $("toggleKeyVisibility"),
   clearKeyBtn: $("clearKeyBtn"),
   saveKeyBtn: $("saveKeyBtn"),
+  directorProvider: $("directorProvider"),
+  directorKeyInput: $("directorKeyInput"),
+  toggleDirectorKeyVis: $("toggleDirectorKeyVis"),
+  directorModelInput: $("directorModelInput"),
+  directorBaseUrlGroup: $("directorBaseUrlGroup"),
+  directorBaseUrlInput: $("directorBaseUrlInput"),
+  clearDirectorBtn: $("clearDirectorBtn"),
+  saveDirectorBtn: $("saveDirectorBtn"),
   toast: $("toast")
 };
 
-// Utilities
 function t(key) {
   return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
 }
@@ -227,6 +350,30 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     els.toast.classList.add("hidden");
   }, 2600);
+}
+
+function getDirectorLabel() {
+  const map = {
+    gemini: "Gemini",
+    openai: "OpenAI",
+    anthropic: "Claude",
+    custom: "Custom AI"
+  };
+  return `${map[state.director.provider] || "Director AI"} (${state.director.model || "default"})`;
+}
+
+function updateDirectorSubtext() {
+  if (!els.autoDirectorToggle.checked) {
+    els.directorStatusSub.textContent =
+      state.lang === "hi"
+        ? "बंद है — आपका लिखा हुआ prompt सीधा Video AI को जाएगा"
+        : "Off — your prompt goes directly to Video AI";
+    return;
+  }
+  els.directorStatusSub.textContent =
+    state.lang === "hi"
+      ? `${getDirectorLabel()} → Gemini Omni 1.2 Flash`
+      : `${getDirectorLabel()} → Gemini Omni 1.2 Flash`;
 }
 
 function applyLanguage() {
@@ -249,20 +396,53 @@ function applyLanguage() {
 
   els.toggleKeyVisibility.textContent =
     els.apiKeyInput.type === "password" ? t("show") : t("hide");
+  els.toggleDirectorKeyVis.textContent =
+    els.directorKeyInput.type === "password" ? t("show") : t("hide");
+
+  updateDirectorSubtext();
   renderLibrary();
 }
 
 function updateKeyStatusUI() {
-  const hasKey = Boolean(state.apiKey.trim());
-  els.keyDot.classList.toggle("connected", hasKey);
-  els.keyDot.classList.toggle("missing", !hasKey);
-  els.keyLabel.textContent = hasKey ? t("keyReady") : t("addKey");
+  const hasAnyKey = Boolean(state.apiKey.trim() || state.director.apiKey.trim());
+  els.keyDot.classList.toggle("connected", hasAnyKey);
+  els.keyDot.classList.toggle("missing", !hasAnyKey);
+  els.keyLabel.textContent = state.apiKey.trim() ? t("keyReady") : t("addKey");
 }
 
-function openKeyModal() {
+function switchModalTab(tab) {
+  const isVideo = tab === "video";
+  els.modalTabVideo.classList.toggle("active", isVideo);
+  els.modalTabVideo.setAttribute("aria-selected", String(isVideo));
+  els.modalTabDirector.classList.toggle("active", !isVideo);
+  els.modalTabDirector.setAttribute("aria-selected", String(!isVideo));
+  els.paneVideo.classList.toggle("hidden", !isVideo);
+  els.paneDirector.classList.toggle("hidden", isVideo);
+}
+
+function syncDirectorModalFields() {
+  const p = els.directorProvider.value;
+  els.directorBaseUrlGroup.classList.toggle("hidden", p !== "custom");
+  els.directorModelInput.placeholder = DEFAULT_MODELS[p] || "gemini-helium";
+  if (!els.directorModelInput.value.trim()) {
+    els.directorModelInput.value = DEFAULT_MODELS[p] || "";
+  }
+}
+
+function openKeyModal(defaultTab = "video") {
   els.apiKeyInput.value = state.apiKey;
   els.apiKeyInput.type = "password";
   els.toggleKeyVisibility.textContent = t("show");
+
+  els.directorProvider.value = state.director.provider;
+  els.directorKeyInput.value = state.director.apiKey;
+  els.directorKeyInput.type = "password";
+  els.toggleDirectorKeyVis.textContent = t("show");
+  els.directorModelInput.value = state.director.model;
+  els.directorBaseUrlInput.value = state.director.baseUrl;
+  syncDirectorModalFields();
+
+  switchModalTab(defaultTab);
   els.keyModal.classList.remove("hidden");
 }
 
@@ -285,7 +465,7 @@ function syncDurationBounds() {
 
 function updatePromptMeta() {
   const len = els.promptInput.value.length;
-  els.promptCount.textContent = `${len} / 1200`;
+  els.promptCount.textContent = `${len} / 2400`;
   els.clearPromptBtn.classList.toggle("hidden", len === 0);
 }
 
@@ -293,6 +473,52 @@ function formatTime(sec) {
   const m = String(Math.floor(sec / 60)).padStart(2, "0");
   const s = String(sec % 60).padStart(2, "0");
   return `${m}:${s}`;
+}
+
+async function copyText(text) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(t("toastCopied"));
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    showToast(t("toastCopied"));
+  }
+}
+
+function addAgentMessage(role, sender, message, codeText = "") {
+  els.agentLogCard.classList.remove("hidden");
+  const wrap = document.createElement("div");
+  wrap.className = `agent-msg ${role}`;
+
+  const label = document.createElement("span");
+  label.className = "agent-sender";
+  label.textContent = sender;
+
+  const p = document.createElement("div");
+  p.textContent = message;
+
+  wrap.append(label, p);
+
+  if (codeText) {
+    const pre = document.createElement("pre");
+    pre.textContent = codeText;
+    wrap.appendChild(pre);
+  }
+
+  els.agentLog.appendChild(wrap);
+  els.agentLog.scrollTop = els.agentLog.scrollHeight;
+}
+
+function resetAgentLog() {
+  els.agentLog.innerHTML = "";
+  els.copyDirectorPromptBtn.classList.add("hidden");
+  els.agentLogCard.classList.add("hidden");
 }
 
 function base64ToBlob(base64, mimeType = "video/mp4") {
@@ -376,7 +602,6 @@ async function deleteVideoRecord(id) {
   });
 }
 
-// Download & Share helpers
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -407,7 +632,6 @@ async function shareBlob(blob, promptText, filename) {
   downloadBlob(blob, filename);
 }
 
-// Extract video content from Interactions API REST response
 function extractVideoFromResponse(json) {
   const steps = Array.isArray(json?.steps) ? json.steps : [];
   for (let i = steps.length - 1; i >= 0; i--) {
@@ -415,10 +639,7 @@ function extractVideoFromResponse(json) {
     if (step?.type === "model_output" && Array.isArray(step.content)) {
       for (const item of step.content) {
         if (item?.type === "video" && item.data) {
-          return {
-            data: item.data,
-            mimeType: item.mime_type || "video/mp4"
-          };
+          return { data: item.data, mimeType: item.mime_type || "video/mp4" };
         }
       }
     }
@@ -426,7 +647,7 @@ function extractVideoFromResponse(json) {
   return null;
 }
 
-function extractTextFromResponse(json) {
+function extractTextFromGemini(json) {
   const steps = Array.isArray(json?.steps) ? json.steps : [];
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i];
@@ -449,13 +670,143 @@ async function parseError(res) {
   }
 }
 
-// Call Gemini Helium to polish a simple prompt
-async function polishPrompt() {
-  if (!state.apiKey.trim()) {
-    showToast(t("toastNeedKey"));
-    openKeyModal();
-    return;
+function parseDirectorJSON(rawText, fallbackIdea) {
+  const cleaned = String(rawText || "")
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  try {
+    const obj = JSON.parse(cleaned);
+    if (obj && typeof obj.prompt === "string" && obj.prompt.trim()) {
+      return {
+        summary: obj.summary || "Director AI ने cinematic prompt तैयार कर दिया।",
+        prompt: obj.prompt.trim()
+      };
+    }
+  } catch {}
+  return {
+    summary: "Director AI ने prompt तैयार कर दिया।",
+    prompt: cleaned || fallbackIdea
+  };
+}
+
+// Unified multi-provider Director AI caller (Gemini / OpenAI / Claude / Custom)
+async function callDirectorLLM(systemPrompt, userMessage, signal) {
+  const provider = state.director.provider || "gemini";
+  const model = (state.director.model || DEFAULT_MODELS[provider]).trim();
+  const key =
+    state.director.apiKey.trim() ||
+    (provider === "gemini" ? state.apiKey.trim() : "");
+
+  if (!key) {
+    const err = new Error(t("toastNeedDirectorKey"));
+    err.code = "NO_DIRECTOR_KEY";
+    throw err;
   }
+
+  if (provider === "gemini") {
+    const res = await fetch(API_BASE, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key
+      },
+      body: JSON.stringify({
+        model,
+        system_instruction: systemPrompt,
+        input: userMessage
+      }),
+      signal
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    const json = await res.json();
+    return extractTextFromGemini(json);
+  }
+
+  if (provider === "anthropic") {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 1024,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userMessage }]
+      }),
+      signal
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    const json = await res.json();
+    const block = Array.isArray(json?.content)
+      ? json.content.find((c) => c.type === "text")
+      : null;
+    return block?.text?.trim() || "";
+  }
+
+  // OpenAI or Custom OpenAI-compatible (OpenRouter, Groq, etc.)
+  const endpoint =
+    provider === "openai"
+      ? "https://api.openai.com/v1/chat/completions"
+      : (state.director.baseUrl || "https://openrouter.ai/api/v1/chat/completions").trim();
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userMessage }
+      ]
+    }),
+    signal
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  const json = await res.json();
+  return json?.choices?.[0]?.message?.content?.trim() || "";
+}
+
+function buildDirectorUserMessage(rawIdea, isFollowup = false) {
+  const effectiveDuration =
+    isFollowup || (state.mode === "image" && state.firstFrame && state.lastFrame)
+      ? Math.min(state.duration, 10)
+      : state.duration;
+  const includeVo = els.voToggle.checked;
+  const voLine = els.voInput.value.trim();
+
+  const refDesc = isFollowup
+    ? "Follow-up edit/extension of the previously generated video."
+    : state.mode === "image" && state.firstFrame && state.lastFrame
+      ? "2 reference images uploaded: first image = starting frame, second image = final frame."
+      : state.mode === "image" && state.firstFrame
+        ? "1 reference image uploaded: starting frame / main character."
+        : "Text-to-video only (no uploaded reference images).";
+
+  return [
+    `Task type: ${isFollowup ? "Edit/Extend existing video" : "New video generation"}`,
+    `Aspect ratio: ${state.aspectRatio}`,
+    `Duration: ${effectiveDuration}s`,
+    `Resolution: ${state.resolution}`,
+    `References: ${refDesc}`,
+    `Include Hindi Voiceover: ${includeVo ? "YES" : "NO"}`,
+    voLine ? `Exact Hindi voiceover line to include: "${voLine}"` : includeVo ? "Write a short, powerful Hindi narration line matching the scene." : "",
+    `User idea: ${rawIdea}`
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// Standalone Polish button (writes Director prompt into the textarea for inspection or copying)
+async function polishPrompt() {
   const raw = els.promptInput.value.trim();
   if (!raw) {
     showToast(t("toastNeedPrompt"));
@@ -464,39 +815,32 @@ async function polishPrompt() {
 
   els.polishBtn.disabled = true;
   try {
-    const res = await fetch(API_BASE, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": state.apiKey.trim()
-      },
-      body: JSON.stringify({
-        model: PROMPT_MODEL,
-        input: `Turn this video idea (which may be in Hindi, Hinglish, or English) into ONE concise, vivid cinematic English prompt optimized for AI video generation. Include camera motion, lighting, environment details, and subtle audio/soundscape. Output ONLY the improved prompt text with no quotes or preamble.\n\nIdea: ${raw}`
-      })
-    });
-    if (!res.ok) throw new Error(await parseError(res));
-    const json = await res.json();
-    const improved = extractTextFromResponse(json);
-    if (improved) {
-      els.promptInput.value = improved;
-      updatePromptMeta();
-      showToast(t("toastPolished"));
-    }
+    const rawResp = await callDirectorLLM(
+      DIRECTOR_SYSTEM_PROMPT,
+      buildDirectorUserMessage(raw, false)
+    );
+    const parsed = parseDirectorJSON(rawResp, raw);
+    els.promptInput.value = parsed.prompt;
+    state.lastDirectorPrompt = parsed.prompt;
+    updatePromptMeta();
+    resetAgentLog();
+    addAgentMessage("director", getDirectorLabel(), parsed.summary, parsed.prompt);
+    els.copyDirectorPromptBtn.classList.remove("hidden");
+    showToast(t("toastPolished"));
   } catch (err) {
-    showToast(err.message || "Could not polish prompt");
+    if (err.code === "NO_DIRECTOR_KEY") {
+      showToast(err.message);
+      openKeyModal("director");
+    } else {
+      showToast(err.message || "Could not polish prompt");
+    }
   } finally {
     els.polishBtn.disabled = false;
   }
 }
 
-// Generate or follow-up edit/extend video via Gemini Omni 1.2 Flash
+// Full AI-to-AI Pipeline: Director AI -> Video AI (Gemini Omni 1.2 Flash)
 async function runVideoGeneration({ promptText, previousInteractionId = null }) {
-  if (!state.apiKey.trim()) {
-    showToast(t("toastNeedKey"));
-    openKeyModal();
-    return;
-  }
   if (!promptText) {
     showToast(t("toastNeedPrompt"));
     return;
@@ -506,50 +850,19 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
     return;
   }
 
-  // Build input payload
-  let input;
-  let effectiveDuration = state.duration;
+  const useAutoDirector = els.autoDirectorToggle.checked;
+  const effectiveDuration =
+    previousInteractionId || (state.mode === "image" && state.firstFrame && state.lastFrame)
+      ? Math.min(state.duration, 10)
+      : state.duration;
 
-  if (previousInteractionId) {
-    input = promptText;
-    effectiveDuration = Math.min(state.duration, 10);
-  } else if (state.mode === "image" && state.firstFrame && state.lastFrame) {
-    effectiveDuration = Math.min(state.duration, 10);
-    input = [
-      { type: "image", data: state.firstFrame.data, mime_type: state.firstFrame.mimeType },
-      { type: "image", data: state.lastFrame.data, mime_type: state.lastFrame.mimeType },
-      {
-        type: "text",
-        text: `Use the first image as the starting frame and the second image as the final frame, smoothly transitioning between them. ${promptText}`
-      }
-    ];
-  } else if (state.mode === "image" && state.firstFrame) {
-    input = [
-      { type: "image", data: state.firstFrame.data, mime_type: state.firstFrame.mimeType },
-      {
-        type: "text",
-        text: `Use this image as the starting frame. ${promptText}`
-      }
-    ];
-  } else {
-    input = promptText;
+  if (!useAutoDirector && !state.apiKey.trim()) {
+    showToast(t("toastNeedKey"));
+    openKeyModal("video");
+    return;
   }
 
-  const body = {
-    model: VIDEO_MODEL,
-    input,
-    response_format: {
-      type: "video",
-      aspect_ratio: state.aspectRatio,
-      resolution: state.resolution,
-      duration: `${effectiveDuration}s`
-    }
-  };
-  if (previousInteractionId) {
-    body.previous_interaction_id = previousInteractionId;
-  }
-
-  // UI: show progress
+  resetAgentLog();
   els.errorCard.classList.add("hidden");
   els.progressCard.classList.remove("hidden");
   els.generateBtn.disabled = true;
@@ -564,8 +877,99 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
   }, 1000);
 
   state.abortController = new AbortController();
+  let finalPrompt = promptText;
 
   try {
+    // STEP 1: Director AI prepares the cinematic prompt and hands it off
+    if (useAutoDirector) {
+      els.progressDesc.textContent = t("directorWorking");
+      addAgentMessage(
+        "director",
+        getDirectorLabel(),
+        state.lang === "hi"
+          ? "आपका idea समझ लिया। अब Omni Flash के लिए best cinematic prompt बना रहा हूँ..."
+          : "Got your idea. Crafting an optimized cinematic prompt for Omni Flash..."
+      );
+
+      const directorRaw = await callDirectorLLM(
+        DIRECTOR_SYSTEM_PROMPT,
+        buildDirectorUserMessage(promptText, Boolean(previousInteractionId)),
+        state.abortController.signal
+      );
+      const parsed = parseDirectorJSON(directorRaw, promptText);
+      finalPrompt = parsed.prompt;
+      state.lastDirectorPrompt = finalPrompt;
+      els.copyDirectorPromptBtn.classList.remove("hidden");
+
+      addAgentMessage(
+        "director",
+        `${getDirectorLabel()} → Video AI`,
+        parsed.summary,
+        finalPrompt
+      );
+    }
+
+    // Check Gemini key for Video AI before handoff
+    if (!state.apiKey.trim()) {
+      addAgentMessage(
+        "error",
+        "Video AI (Omni 1.2 Flash)",
+        state.lang === "hi"
+          ? "Prompt तैयार है! लेकिन Video AI चलाने के लिए Gemini API Key नहीं मिली। आप ऊपर 'Copy' से यह prompt कॉपी कर सकते हैं या API Keys में Gemini key जोड़ें।"
+          : "Prompt is ready! Add your Gemini API key to generate the video, or tap Copy above to use this prompt elsewhere."
+      );
+      showToast(t("toastNeedKey"));
+      return;
+    }
+
+    // STEP 2: Hand off directly to Video AI (Gemini Omni 1.2 Flash)
+    els.progressDesc.textContent = t("videoWorking");
+    addAgentMessage(
+      "video",
+      "Video AI (Omni 1.2 Flash)",
+      state.lang === "hi"
+        ? `Director AI से prompt मिल गया (${state.aspectRatio}, ${state.resolution}, ${effectiveDuration}s)। अब वीडियो बना रहा हूँ...`
+        : `Received prompt from Director AI (${state.aspectRatio}, ${state.resolution}, ${effectiveDuration}s). Generating video...`
+    );
+
+    let input;
+    if (previousInteractionId) {
+      input = finalPrompt;
+    } else if (state.mode === "image" && state.firstFrame && state.lastFrame) {
+      input = [
+        { type: "image", data: state.firstFrame.data, mime_type: state.firstFrame.mimeType },
+        { type: "image", data: state.lastFrame.data, mime_type: state.lastFrame.mimeType },
+        {
+          type: "text",
+          text: `Use the first image as the starting frame and the second image as the final frame. ${finalPrompt}`
+        }
+      ];
+    } else if (state.mode === "image" && state.firstFrame) {
+      input = [
+        { type: "image", data: state.firstFrame.data, mime_type: state.firstFrame.mimeType },
+        {
+          type: "text",
+          text: `Use this image as the starting frame. ${finalPrompt}`
+        }
+      ];
+    } else {
+      input = finalPrompt;
+    }
+
+    const body = {
+      model: VIDEO_MODEL,
+      input,
+      response_format: {
+        type: "video",
+        aspect_ratio: state.aspectRatio,
+        resolution: state.resolution,
+        duration: `${effectiveDuration}s`
+      }
+    };
+    if (previousInteractionId) {
+      body.previous_interaction_id = previousInteractionId;
+    }
+
     const res = await fetch(API_BASE, {
       method: "POST",
       headers: {
@@ -593,13 +997,21 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
       blob,
       mimeType: videoPart.mimeType,
       interactionId: json.id || null,
-      prompt: promptText,
+      prompt: finalPrompt,
       aspectRatio: state.aspectRatio,
       resolution: state.resolution,
       duration: effectiveDuration,
       meta: metaLabel,
       createdAt: Date.now()
     };
+
+    addAgentMessage(
+      "video",
+      "Video AI → You",
+      state.lang === "hi"
+        ? "वीडियो बनकर तैयार है! नीचे चलाकर देखें, डाउनलोड करें या सीधा शेयर करें।"
+        : "Your video is ready! Watch, download, or share it below."
+    );
 
     showResult(record);
     await saveVideoRecord(record);
@@ -608,14 +1020,29 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
   } catch (err) {
     if (err?.name === "AbortError") {
       showToast(t("toastCancelled"));
+    } else if (err?.code === "NO_DIRECTOR_KEY") {
+      showToast(err.message);
+      openKeyModal("director");
     } else {
-      els.errorMessage.textContent = err?.message || "Unknown error occurred.";
+      const msg = err?.message || "Unknown error occurred.";
+      addAgentMessage("error", "Video AI / Director Log", msg);
+      if (state.lastDirectorPrompt) {
+        addAgentMessage(
+          "director",
+          getDirectorLabel(),
+          state.lang === "hi"
+            ? "कोई बात नहीं — आपका तैयार cinematic prompt सुरक्षित है। ऊपर 'Copy' दबाकर इसे Google Flow / Kling / Hailuo में सीधे paste कर सकते हैं।"
+            : "No worries — your polished prompt is saved. Tap 'Copy' above to paste it directly into Google Flow / Kling / Hailuo."
+        );
+      }
+      els.errorMessage.textContent = msg;
       els.errorCard.classList.remove("hidden");
     }
   } finally {
     clearInterval(state.timerHandle);
     state.abortController = null;
     els.progressCard.classList.add("hidden");
+    els.progressDesc.textContent = t("generatingDesc");
     els.generateBtn.disabled = false;
     els.followupBtn.disabled = false;
   }
@@ -637,7 +1064,6 @@ function showResult(record) {
   els.resultCard.classList.remove("hidden");
 }
 
-// Render saved videos library
 async function renderLibrary() {
   const items = await getAllVideoRecords();
   els.libraryCount.textContent = String(items.length);
@@ -722,7 +1148,6 @@ function switchTab(tab) {
   els.bottomBar.classList.toggle("hidden", !isCreate);
 }
 
-// Event bindings
 function bindEvents() {
   els.langToggle.addEventListener("click", () => {
     state.lang = state.lang === "hi" ? "en" : "hi";
@@ -730,16 +1155,25 @@ function bindEvents() {
     applyLanguage();
   });
 
-  els.apiKeyBtn.addEventListener("click", openKeyModal);
+  els.apiKeyBtn.addEventListener("click", () => openKeyModal("video"));
   els.closeKeyModal.addEventListener("click", closeKeyModal);
   els.keyModal.addEventListener("click", (e) => {
     if (e.target === els.keyModal) closeKeyModal();
   });
 
+  els.modalTabVideo.addEventListener("click", () => switchModalTab("video"));
+  els.modalTabDirector.addEventListener("click", () => switchModalTab("director"));
+
   els.toggleKeyVisibility.addEventListener("click", () => {
     const show = els.apiKeyInput.type === "password";
     els.apiKeyInput.type = show ? "text" : "password";
     els.toggleKeyVisibility.textContent = show ? t("hide") : t("show");
+  });
+
+  els.toggleDirectorKeyVis.addEventListener("click", () => {
+    const show = els.directorKeyInput.type === "password";
+    els.directorKeyInput.type = show ? "text" : "password";
+    els.toggleDirectorKeyVis.textContent = show ? t("hide") : t("show");
   });
 
   els.saveKeyBtn.addEventListener("click", () => {
@@ -761,6 +1195,50 @@ function bindEvents() {
     els.apiKeyInput.value = "";
     updateKeyStatusUI();
     showToast(t("toastKeyRemoved"));
+  });
+
+  els.directorProvider.addEventListener("change", () => {
+    const p = els.directorProvider.value;
+    els.directorModelInput.value = DEFAULT_MODELS[p] || "";
+    syncDirectorModalFields();
+  });
+
+  els.saveDirectorBtn.addEventListener("click", () => {
+    const provider = els.directorProvider.value;
+    const apiKey = els.directorKeyInput.value.trim();
+    const model = els.directorModelInput.value.trim() || DEFAULT_MODELS[provider];
+    const baseUrl =
+      els.directorBaseUrlInput.value.trim() ||
+      "https://openrouter.ai/api/v1/chat/completions";
+
+    if (provider !== "gemini" && !apiKey) {
+      showToast(t("toastNeedDirectorKey"));
+      return;
+    }
+
+    state.director = { provider, apiKey, model, baseUrl };
+    localStorage.setItem(DIRECTOR_STORAGE, JSON.stringify(state.director));
+    updateKeyStatusUI();
+    updateDirectorSubtext();
+    closeKeyModal();
+    showToast(t("toastDirectorSaved"));
+  });
+
+  els.clearDirectorBtn.addEventListener("click", () => {
+    state.director = {
+      provider: "gemini",
+      apiKey: "",
+      model: DEFAULT_MODELS.gemini,
+      baseUrl: "https://openrouter.ai/api/v1/chat/completions"
+    };
+    localStorage.removeItem(DIRECTOR_STORAGE);
+    els.directorProvider.value = "gemini";
+    els.directorKeyInput.value = "";
+    els.directorModelInput.value = DEFAULT_MODELS.gemini;
+    syncDirectorModalFields();
+    updateKeyStatusUI();
+    updateDirectorSubtext();
+    showToast(t("toastDirectorReset"));
   });
 
   els.tabCreate.addEventListener("click", () => switchTab("create"));
@@ -789,14 +1267,26 @@ function bindEvents() {
     els.promptInput.focus();
   });
 
+  els.copyPromptBtn.addEventListener("click", () => {
+    copyText(els.promptInput.value.trim() || state.lastDirectorPrompt);
+  });
+
+  els.copyDirectorPromptBtn.addEventListener("click", () => {
+    copyText(state.lastDirectorPrompt || els.promptInput.value.trim());
+  });
+
+  els.autoDirectorToggle.addEventListener("change", updateDirectorSubtext);
+
   els.polishBtn.addEventListener("click", polishPrompt);
 
   els.ideasRow.addEventListener("click", (e) => {
     const btn = e.target.closest(".idea-chip");
     if (!btn) return;
-    const idea = IDEAS[btn.dataset.idea];
-    if (idea) {
-      els.promptInput.value = idea;
+    const item = IDEAS[btn.dataset.idea];
+    if (item) {
+      els.promptInput.value = item.idea;
+      els.voInput.value = item.vo;
+      els.voToggle.checked = true;
       updatePromptMeta();
     }
   });
@@ -840,7 +1330,6 @@ function bindEvents() {
     syncDurationBounds();
   });
 
-  // Aspect ratio
   els.ratioGroup.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
@@ -850,7 +1339,6 @@ function bindEvents() {
     );
   });
 
-  // Resolution
   els.resGroup.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
@@ -860,24 +1348,19 @@ function bindEvents() {
     );
   });
 
-  // Duration
   els.durationSlider.addEventListener("input", () => {
     state.duration = Number(els.durationSlider.value);
     els.durationValue.textContent = `${state.duration}s`;
   });
 
-  // Generate & Cancel
   els.generateBtn.addEventListener("click", () => {
     runVideoGeneration({ promptText: els.promptInput.value.trim() });
   });
 
   els.cancelBtn.addEventListener("click", () => {
-    if (state.abortController) {
-      state.abortController.abort();
-    }
+    if (state.abortController) state.abortController.abort();
   });
 
-  // Download & Share
   els.downloadBtn.addEventListener("click", () => {
     if (!state.currentVideo) return;
     downloadBlob(state.currentVideo.blob, `${state.currentVideo.id}.mp4`);
@@ -892,7 +1375,6 @@ function bindEvents() {
     );
   });
 
-  // Follow-up Edit / Extend
   els.followupBtn.addEventListener("click", () => {
     const txt = els.followupInput.value.trim();
     if (!txt || !state.currentVideo?.interactionId) {
@@ -905,7 +1387,6 @@ function bindEvents() {
     });
   });
 
-  // PWA Install Prompt
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     state.deferredPrompt = e;
@@ -925,7 +1406,6 @@ function bindEvents() {
   });
 }
 
-// Init
 async function init() {
   bindEvents();
   updateKeyStatusUI();

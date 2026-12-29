@@ -71,31 +71,63 @@
         <div class="card">
           <div class="card-head">
             <label for="promptInput" class="card-label" data-i18n="promptLabel">वीडियो का idea लिखें</label>
-            <button id="polishBtn" class="polish-btn" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>
-              </svg>
-              <span data-i18n="polishBtn">AI से बेहतर बनाएँ</span>
-            </button>
+            <div class="card-head-actions">
+              <button id="copyPromptBtn" class="mini-btn" type="button" data-i18n="copyBtn">Copy</button>
+              <button id="polishBtn" class="polish-btn" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>
+                </svg>
+                <span data-i18n="polishBtn">AI से बेहतर बनाएँ</span>
+              </button>
+            </div>
           </div>
           <textarea
             id="promptInput"
             rows="4"
-            maxlength="1200"
+            maxlength="2400"
             data-i18n-placeholder="promptPlaceholder"
             placeholder="उदाहरण: बारिश में भीगती मुंबई की सड़क, निऑन लाइट्स, सिनेमाई ड्रोन शॉट और हल्की लो-फाई म्यूज़िक..."
           ></textarea>
           <div class="prompt-meta">
-            <span id="promptCount">0 / 1200</span>
+            <span id="promptCount">0 / 2400</span>
             <button id="clearPromptBtn" class="text-link hidden" type="button" data-i18n="clear">Clear</button>
+          </div>
+
+          <!-- Optional Hindi Voiceover -->
+          <div class="vo-row">
+            <label class="switch-row" for="voToggle">
+              <input id="voToggle" type="checkbox" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-text" data-i18n="voLabel">Native Hindi Voiceover जोड़ें</span>
+            </label>
+            <input
+              id="voInput"
+              type="text"
+              class="vo-input"
+              maxlength="400"
+              data-i18n-placeholder="voPlaceholder"
+              placeholder="(Optional) exact Hindi line लिखें — खाली छोड़ें तो AI खुद लिखेगा"
+            />
+          </div>
+
+          <!-- AI-to-AI Auto Director Toggle -->
+          <div class="director-bar">
+            <label class="switch-row" for="autoDirectorToggle">
+              <input id="autoDirectorToggle" type="checkbox" checked />
+              <span class="switch-track accent"><span class="switch-thumb"></span></span>
+              <span class="director-text">
+                <strong data-i18n="autoDirectorTitle">Auto Director → Video AI</strong>
+                <small id="directorStatusSub" data-i18n="autoDirectorSub">Director AI खुद prompt बनाकर सीधा Video AI को देगा</small>
+              </span>
+            </label>
           </div>
 
           <!-- Quick Prompt Chips -->
           <div class="ideas-row" id="ideasRow" aria-label="Quick ideas">
+            <button type="button" class="idea-chip" data-idea="ravana_throne">रावण दरबार</button>
+            <button type="button" class="idea-chip" data-idea="hanuman_fire">हनुमान पूँछ आग</button>
+            <button type="button" class="idea-chip" data-idea="arjun_karna">अर्जुन vs कर्ण</button>
             <button type="button" class="idea-chip" data-idea="rainy_street">बारिश में मुंबई</button>
-            <button type="button" class="idea-chip" data-idea="coffee_ad">Coffee Ad</button>
-            <button type="button" class="idea-chip" data-idea="himalaya">हिमालय ड्रोन</button>
-            <button type="button" class="idea-chip" data-idea="cyberpunk">Neon Car</button>
           </div>
         </div>
 
@@ -190,7 +222,7 @@
             <div>
               <strong id="progressTitle" data-i18n="generatingTitle">AI वीडियो बन रहा है...</strong>
               <p id="progressSub" class="progress-sub">
-                <span data-i18n="generatingDesc">आमतौर पर 20–90 सेकंड लगते हैं।</span>
+                <span id="progressDesc" data-i18n="generatingDesc">आमतौर पर 20–90 सेकंड लगते हैं।</span>
                 <span id="elapsedTimer" class="timer">00:00</span>
               </p>
             </div>
@@ -199,6 +231,15 @@
             <div class="progress-bar-indeterminate"></div>
           </div>
           <button id="cancelBtn" class="btn-secondary small" type="button" data-i18n="cancel">Cancel</button>
+        </div>
+
+        <!-- Live AI-to-AI Handoff Chat Log -->
+        <div id="agentLogCard" class="card agent-log-card hidden" aria-live="polite">
+          <div class="card-head">
+            <span class="card-label" data-i18n="agentLogTitle">AI-to-AI Live बातचीत</span>
+            <button id="copyDirectorPromptBtn" class="mini-btn hidden" type="button" data-i18n="copyBtn">Copy</button>
+          </div>
+          <div id="agentLog" class="agent-log"></div>
         </div>
 
         <!-- Error Banner -->
@@ -273,31 +314,79 @@
     </div>
   </div>
 
-  <!-- API Key Settings Sheet -->
+  <!-- API Keys Settings Sheet -->
   <div id="keyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
     <div class="modal-sheet">
       <div class="sheet-handle"></div>
       <div class="modal-head">
-        <h2 id="keyModalTitle" data-i18n="keyModalTitle">Gemini API Key सेट करें</h2>
+        <h2 id="keyModalTitle" data-i18n="keyModalTitle">AI API Keys सेट करें</h2>
         <button id="closeKeyModal" class="icon-close" type="button" aria-label="Close">×</button>
       </div>
-      <p class="modal-desc" data-i18n="keyModalDesc">
-        आपकी API key सिर्फ़ आपके फोन के browser (localStorage) में सेव रहती है और सीधे Google Gemini API से जुड़ती है।
-      </p>
-      <div class="input-wrap">
-        <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." />
-        <button id="toggleKeyVisibility" class="eye-btn" type="button" data-i18n="show">Show</button>
+
+      <!-- Modal Tabs -->
+      <div class="modal-tabs" role="tablist">
+        <button id="modalTabVideo" class="modal-tab active" type="button" role="tab" aria-selected="true" data-modal-tab="video" data-i18n="tabVideoAi">Video AI (Gemini)</button>
+        <button id="modalTabDirector" class="modal-tab" type="button" role="tab" aria-selected="false" data-modal-tab="director" data-i18n="tabDirectorAi">Director AI (Writer)</button>
       </div>
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="studio-link" data-i18n="getKeyLink">
-        Google AI Studio से API key लें ↗
-      </a>
-      <div class="modal-actions">
-        <button id="clearKeyBtn" class="btn-secondary" type="button" data-i18n="removeKey">Remove</button>
-        <button id="saveKeyBtn" class="btn-primary" type="button" data-i18n="saveKey">Save Key</button>
+
+      <!-- Pane 1: Video AI (Gemini) -->
+      <div id="paneVideo" class="modal-pane">
+        <p class="modal-desc" data-i18n="keyModalDesc">
+          आपकी API key सिर्फ़ आपके फोन के browser (localStorage) में सेव रहती है और सीधे Google Gemini API से जुड़ती है।
+        </p>
+        <div class="input-wrap">
+          <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." />
+          <button id="toggleKeyVisibility" class="eye-btn" type="button" data-i18n="show">Show</button>
+        </div>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="studio-link" data-i18n="getKeyLink">
+          Google AI Studio से API key लें ↗
+        </a>
+        <div class="modal-actions">
+          <button id="clearKeyBtn" class="btn-secondary" type="button" data-i18n="removeKey">Remove</button>
+          <button id="saveKeyBtn" class="btn-primary" type="button" data-i18n="saveKey">Save Key</button>
+        </div>
+        <p class="modal-note" data-i18n="billingNote">
+          नोट: gemini-omni-1.2-flash वीडियो जनरेशन के लिए Gemini API paid quota/billing वाली key आवश्यक हो सकती है।
+        </p>
       </div>
-      <p class="modal-note" data-i18n="billingNote">
-        नोट: `gemini-omni-1.2-flash` वीडियो जनरेशन के लिए Gemini API paid quota/billing वाली key आवश्यक हो सकती है।
-      </p>
+
+      <!-- Pane 2: Director AI (Gemini / OpenAI / Claude / Custom) -->
+      <div id="paneDirector" class="modal-pane hidden">
+        <p class="modal-desc" data-i18n="directorModalDesc">
+          Director AI आपके simple idea को cinematic timestamps + voiceover prompt में बदलता है और सीधा Video AI को भेजता है।
+        </p>
+        <div class="field-group">
+          <label for="directorProvider" class="field-label" data-i18n="providerLabel">Provider चुनें</label>
+          <select id="directorProvider" class="field-select">
+            <option value="gemini">Gemini (Default — same Gemini Key चल जाएगी)</option>
+            <option value="openai">OpenAI (ChatGPT API — sk-...)</option>
+            <option value="anthropic">Claude (Anthropic API — sk-ant-...)</option>
+            <option value="custom">Custom / OpenRouter (OpenAI-compatible)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="directorKeyInput" class="field-label" data-i18n="directorKeyLabel">Director API Key</label>
+          <div class="input-wrap">
+            <input id="directorKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Optional for Gemini / paste key here..." />
+            <button id="toggleDirectorKeyVis" class="eye-btn" type="button" data-i18n="show">Show</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="directorModelInput" class="field-label" data-i18n="modelLabel">Model Name</label>
+          <input id="directorModelInput" type="text" class="field-input" autocomplete="off" spellcheck="false" placeholder="gemini-helium" />
+        </div>
+        <div id="directorBaseUrlGroup" class="field-group hidden">
+          <label for="directorBaseUrlInput" class="field-label" data-i18n="baseUrlLabel">Base URL (Chat Completions)</label>
+          <input id="directorBaseUrlInput" type="url" class="field-input" autocomplete="off" spellcheck="false" placeholder="https://openrouter.ai/api/v1/chat/completions" />
+        </div>
+        <div class="modal-actions">
+          <button id="clearDirectorBtn" class="btn-secondary" type="button" data-i18n="resetBtn">Reset</button>
+          <button id="saveDirectorBtn" class="btn-primary" type="button" data-i18n="saveDirector">Save Director</button>
+        </div>
+        <p class="modal-note" data-i18n="directorCorsNote">
+          सुरक्षा: यह key भी सिर्फ़ आपके फोन (localStorage) में रहती है। Claude में direct browser header automatically जुड़ता है।
+        </p>
+      </div>
     </div>
   </div>
 
