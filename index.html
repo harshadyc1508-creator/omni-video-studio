@@ -110,7 +110,7 @@
             />
           </div>
 
-          <!-- AI-to-AI Auto Director Toggle -->
+          <!-- AI-to-AI Auto Director & Approval Controls -->
           <div class="director-bar">
             <label class="switch-row" for="autoDirectorToggle">
               <input id="autoDirectorToggle" type="checkbox" checked />
@@ -119,6 +119,11 @@
                 <strong data-i18n="autoDirectorTitle">Auto Director → Video AI</strong>
                 <small id="directorStatusSub" data-i18n="autoDirectorSub">Director AI खुद prompt बनाकर सीधा Video AI को देगा</small>
               </span>
+            </label>
+            <label class="switch-row sub-switch" for="autoRefsToggle">
+              <input id="autoRefsToggle" type="checkbox" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-text small" data-i18n="autoRefsLabel">ज़रूरी Reference Images भी खुद बनाएँ (Approval के साथ)</span>
             </label>
           </div>
 
@@ -240,6 +245,18 @@
             <button id="copyDirectorPromptBtn" class="mini-btn hidden" type="button" data-i18n="copyBtn">Copy</button>
           </div>
           <div id="agentLog" class="agent-log"></div>
+        </div>
+
+        <!-- Credit & Reference Image Approval Gate Card -->
+        <div id="approvalCard" class="card approval-card hidden" role="region" aria-live="polite">
+          <div class="card-head">
+            <span id="approvalTitle" class="card-label approval-title">Approval ज़रूरी है</span>
+            <span id="approvalBadge" class="credit-badge">Credits</span>
+          </div>
+          <p id="approvalDesc" class="approval-desc"></p>
+          <div id="approvalRefsGrid" class="approval-refs-grid hidden"></div>
+          <pre id="approvalPromptPreview" class="approval-prompt hidden"></pre>
+          <div id="approvalActions" class="approval-actions"></div>
         </div>
 
         <!-- Error Banner -->

@@ -2,6 +2,7 @@
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const VIDEO_MODEL = "gemini-omni-1.2-flash";
+const IMAGE_MODEL = "gemini-nano-banana-2.1";
 const KEY_STORAGE = "omni_studio_gemini_api_key";
 const DIRECTOR_STORAGE = "omni_studio_director_config";
 const LANG_STORAGE = "omni_studio_lang";
@@ -13,21 +14,25 @@ const DEFAULT_MODELS = {
   custom: "openai/gpt-4o-mini"
 };
 
-const DIRECTOR_SYSTEM_PROMPT = `You are an elite cinematic AI Video Director specializing in writing flawless prompts for Gemini Omni 1.2 Flash.
+const DIRECTOR_SYSTEM_PROMPT = `You are an elite cinematic AI Video Director specializing in writing flawless prompts and reference image plans for Gemini Omni 1.2 Flash.
 Your job is to collaborate directly with the Video AI so the user gets an error-free, cinema-grade video on the first try.
 
 Always follow these CRITICAL Omni Flash rules:
-1. Never use bracket tags like [Refs: ...]. Instead bind uploaded reference images with clear natural language ("Use the first reference image for..., second reference image for...").
+1. Never use bracket tags like [Refs: ...]. Instead bind reference images with clear natural language ("Use the first reference image for..., second reference image for...").
 2. Never put buzzword clutter ("85mm lens, 24fps, zero haze, zero stutter, no morphing"). Write pure visual action, camera movement, lighting, and atmosphere.
 3. Break the video duration into clear sequential timestamp beats (e.g. [0-5s], [5-10s], [10-15s] scaled to the requested duration).
 4. Spatial & Subject Isolation: If there are two fighters/archers, separate them by screen side (LEFT vs RIGHT) or separate timed cuts so they never merge or freeze. State arrow/motion direction clearly (LEFT to RIGHT, RIGHT to LEFT).
 5. Fire Isolation Rule: Whenever fire/flames appear on an object or tail (like Hanuman's tail), explicitly add a CRITICAL FIRE RULE stating ONLY the white cloth-wrapped tip burns and the character's face, skin, fur, shoulders, chest, arms, legs, and clothes stay completely clean and unharmed.
 6. If hands are bound in chains or empty, explicitly state not to show weapons/props from the reference image.
 7. Voiceover Rule: When Hindi voiceover is enabled, write the exact narration in natural dramatic Hindi under "Voiceover & Audio (native Hindi)" with timestamps, and explicitly specify that the on-screen character keeps their mouth closed (does NOT speak on camera) unless dialogue was explicitly requested. Keep voiceover loud and clear above music/SFX. When Hindi voiceover is disabled, write "No dialogue."
+8. Reference Image Planning: When the user has NOT uploaded their own photos and auto-reference images are requested, return 1 or 2 crisp photorealistic image prompts in "reference_images" (e.g., main character + empty environment/setting — NO fire on burning scenes so video animates it cleanly, NO text, NO watermark). If the user already uploaded photos or it is a follow-up edit, return an empty array [].
 
 Respond with ONLY valid JSON (no markdown fences, no commentary outside JSON):
 {
   "summary": "1 short line in Hindi summarizing the shot plan for the user",
+  "reference_images": [
+    { "label": "Short name", "prompt": "Detailed photorealistic image generation prompt matching aspect ratio" }
+  ],
   "prompt": "The complete, ready-to-send English Omni Flash prompt with timestamps and audio/voiceover section"
 }`;
 
@@ -52,6 +57,7 @@ const I18N = {
     voPlaceholder: "(Optional) exact Hindi line लिखें — खाली छोड़ें तो AI खुद लिखेगा",
     autoDirectorTitle: "Auto Director → Video AI",
     autoDirectorSub: "Director AI खुद prompt बनाकर सीधा Video AI को देगा",
+    autoRefsLabel: "ज़रूरी Reference Images भी खुद बनाएँ (Approval के साथ)",
     framesLabel: "फ़ोटो चुनें (Gallery / Camera)",
     framesHint: "Start + Optional End",
     startFrame: "Start Photo",
@@ -131,6 +137,7 @@ const I18N = {
     voPlaceholder: "(Optional) exact Hindi line — leave blank to auto-write",
     autoDirectorTitle: "Auto Director → Video AI",
     autoDirectorSub: "Director AI writes the prompt & sends it straight to Video AI",
+    autoRefsLabel: "Auto-create needed Reference Images (with approval)",
     framesLabel: "Pick Photos (Gallery / Camera)",
     framesHint: "Start + Optional End",
     startFrame: "Start Photo",
@@ -276,6 +283,7 @@ const els = {
   voToggle: $("voToggle"),
   voInput: $("voInput"),
   autoDirectorToggle: $("autoDirectorToggle"),
+  autoRefsToggle: $("autoRefsToggle"),
   directorStatusSub: $("directorStatusSub"),
   ideasRow: $("ideasRow"),
   imageCard: $("imageCard"),
@@ -303,6 +311,13 @@ const els = {
   agentLogCard: $("agentLogCard"),
   agentLog: $("agentLog"),
   copyDirectorPromptBtn: $("copyDirectorPromptBtn"),
+  approvalCard: $("approvalCard"),
+  approvalTitle: $("approvalTitle"),
+  approvalBadge: $("approvalBadge"),
+  approvalDesc: $("approvalDesc"),
+  approvalRefsGrid: $("approvalRefsGrid"),
+  approvalPromptPreview: $("approvalPromptPreview"),
+  approvalActions: $("approvalActions"),
   errorCard: $("errorCard"),
   errorMessage: $("errorMessage"),
   resultCard: $("resultCard"),
@@ -670,6 +685,147 @@ async function parseError(res) {
   }
 }
 
+function extractImageFromGemini(json) {
+  const steps = Array.isArray(json?.steps) ? json.steps : [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    if (step?.type === "model_output" && Array.isArray(step.content)) {
+      for (const item of step.content) {
+        if (item?.type === "image" && item.data) {
+          return {
+            data: item.data,
+            mimeType: item.mime_type || "image/jpeg"
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+async function generateReferenceImage(promptText, signal) {
+  const res = await fetch(API_BASE, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": state.apiKey.trim()
+    },
+    body: JSON.stringify({
+      model: IMAGE_MODEL,
+      input: promptText,
+      response_modalities: ["image"],
+      response_format: {
+        type: "image",
+        aspect_ratio: state.aspectRatio,
+        image_size: "1K"
+      }
+    }),
+    signal
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  const json = await res.json();
+  const img = extractImageFromGemini(json);
+  if (!img) throw new Error("Image model returned no image output.");
+  return {
+    data: img.data,
+    mimeType: img.mimeType,
+    previewUrl: `data:${img.mimeType};base64,${img.data}`
+  };
+}
+
+function hideApproval() {
+  els.approvalCard.classList.add("hidden");
+  els.approvalRefsGrid.innerHTML = "";
+  els.approvalRefsGrid.classList.add("hidden");
+  els.approvalPromptPreview.textContent = "";
+  els.approvalPromptPreview.classList.add("hidden");
+  els.approvalActions.innerHTML = "";
+}
+
+function requestApproval({
+  title,
+  badge = "Credits",
+  desc = "",
+  refs = null,
+  promptPreview = "",
+  buttons = []
+}) {
+  return new Promise((resolve) => {
+    els.approvalTitle.textContent = title;
+    els.approvalBadge.textContent = badge;
+    els.approvalDesc.textContent = desc;
+
+    els.approvalRefsGrid.innerHTML = "";
+    if (Array.isArray(refs) && refs.length > 0) {
+      refs.forEach((ref) => {
+        const item = document.createElement("div");
+        item.className = "approval-ref-item";
+        if (ref.previewUrl) {
+          const img = document.createElement("img");
+          img.src = ref.previewUrl;
+          img.alt = ref.label || "Reference image";
+          item.appendChild(img);
+        }
+        const meta = document.createElement("div");
+        meta.className = "approval-ref-meta";
+        const strong = document.createElement("strong");
+        strong.textContent = ref.label || "Reference";
+        const p = document.createElement("p");
+        p.textContent = ref.prompt || "";
+        meta.append(strong, p);
+        item.appendChild(meta);
+        els.approvalRefsGrid.appendChild(item);
+      });
+      els.approvalRefsGrid.classList.remove("hidden");
+    } else {
+      els.approvalRefsGrid.classList.add("hidden");
+    }
+
+    if (promptPreview) {
+      els.approvalPromptPreview.textContent = promptPreview;
+      els.approvalPromptPreview.classList.remove("hidden");
+    } else {
+      els.approvalPromptPreview.classList.add("hidden");
+    }
+
+    els.approvalActions.innerHTML = "";
+    const primaryBtns = buttons.filter((b) => b.primary);
+    const secondaryBtns = buttons.filter((b) => !b.primary);
+
+    primaryBtns.forEach((b) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-primary";
+      btn.textContent = b.label;
+      btn.addEventListener("click", () => {
+        hideApproval();
+        resolve(b.value);
+      });
+      els.approvalActions.appendChild(btn);
+    });
+
+    if (secondaryBtns.length > 0) {
+      const row = document.createElement("div");
+      row.className = secondaryBtns.length === 2 ? "approval-actions-row" : "approval-actions";
+      secondaryBtns.forEach((b) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-secondary";
+        btn.textContent = b.label;
+        btn.addEventListener("click", () => {
+          hideApproval();
+          resolve(b.value);
+        });
+        row.appendChild(btn);
+      });
+      els.approvalActions.appendChild(row);
+    }
+
+    els.approvalCard.classList.remove("hidden");
+    els.approvalCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
+
 function parseDirectorJSON(rawText, fallbackIdea) {
   const cleaned = String(rawText || "")
     .replace(/^```json\s*/i, "")
@@ -679,14 +835,24 @@ function parseDirectorJSON(rawText, fallbackIdea) {
   try {
     const obj = JSON.parse(cleaned);
     if (obj && typeof obj.prompt === "string" && obj.prompt.trim()) {
+      const rawRefs = Array.isArray(obj.reference_images) ? obj.reference_images : [];
+      const refImages = rawRefs
+        .filter((r) => r && typeof r.prompt === "string" && r.prompt.trim())
+        .slice(0, 2)
+        .map((r, i) => ({
+          label: r.label || `Reference ${i + 1}`,
+          prompt: r.prompt.trim()
+        }));
       return {
         summary: obj.summary || "Director AI ने cinematic prompt तैयार कर दिया।",
+        reference_images: refImages,
         prompt: obj.prompt.trim()
       };
     }
   } catch {}
   return {
     summary: "Director AI ने prompt तैयार कर दिया।",
+    reference_images: [],
     prompt: cleaned || fallbackIdea
   };
 }
@@ -789,7 +955,9 @@ function buildDirectorUserMessage(rawIdea, isFollowup = false) {
       ? "2 reference images uploaded: first image = starting frame, second image = final frame."
       : state.mode === "image" && state.firstFrame
         ? "1 reference image uploaded: starting frame / main character."
-        : "Text-to-video only (no uploaded reference images).";
+        : els.autoRefsToggle.checked
+          ? "No images uploaded yet — please plan 1 or 2 crisp photorealistic reference_images (character + empty setting) so the app can generate them after user approval."
+          : "Text-to-video only (no uploaded reference images).";
 
   return [
     `Task type: ${isFollowup ? "Edit/Extend existing video" : "New video generation"}`,
@@ -863,6 +1031,7 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
   }
 
   resetAgentLog();
+  hideApproval();
   els.errorCard.classList.add("hidden");
   els.progressCard.classList.remove("hidden");
   els.generateBtn.disabled = true;
@@ -871,24 +1040,38 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
   let elapsed = 0;
   els.elapsedTimer.textContent = "00:00";
   clearInterval(state.timerHandle);
-  state.timerHandle = setInterval(() => {
-    elapsed += 1;
-    els.elapsedTimer.textContent = formatTime(elapsed);
-  }, 1000);
+  const startTimer = () => {
+    elapsed = 0;
+    els.elapsedTimer.textContent = "00:00";
+    clearInterval(state.timerHandle);
+    state.timerHandle = setInterval(() => {
+      elapsed += 1;
+      els.elapsedTimer.textContent = formatTime(elapsed);
+    }, 1000);
+  };
+  startTimer();
 
   state.abortController = new AbortController();
   let finalPrompt = promptText;
+  let plannedRefs = [];
+  let activeRefs = [];
 
   try {
-    // STEP 1: Director AI prepares the cinematic prompt and hands it off
+    // Use user-uploaded frames if present
+    if (!previousInteractionId && state.mode === "image") {
+      if (state.firstFrame) activeRefs.push(state.firstFrame);
+      if (state.lastFrame) activeRefs.push(state.lastFrame);
+    }
+
+    // STEP 1: Director AI prepares cinematic prompt + needed reference image plan
     if (useAutoDirector) {
       els.progressDesc.textContent = t("directorWorking");
       addAgentMessage(
         "director",
         getDirectorLabel(),
         state.lang === "hi"
-          ? "आपका idea समझ लिया। अब Omni Flash के लिए best cinematic prompt बना रहा हूँ..."
-          : "Got your idea. Crafting an optimized cinematic prompt for Omni Flash..."
+          ? "आपका idea समझ लिया। अब Omni Flash के लिए prompt और ज़रूरी reference images की योजना बना रहा हूँ..."
+          : "Got your idea. Planning the cinematic prompt and needed reference images for Omni Flash..."
       );
 
       const directorRaw = await callDirectorLLM(
@@ -898,59 +1081,231 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
       );
       const parsed = parseDirectorJSON(directorRaw, promptText);
       finalPrompt = parsed.prompt;
+      plannedRefs = parsed.reference_images || [];
       state.lastDirectorPrompt = finalPrompt;
       els.copyDirectorPromptBtn.classList.remove("hidden");
 
       addAgentMessage(
         "director",
-        `${getDirectorLabel()} → Video AI`,
+        `${getDirectorLabel()} → Plan`,
         parsed.summary,
         finalPrompt
       );
     }
 
-    // Check Gemini key for Video AI before handoff
+    // Check Gemini key for paid image/video steps
     if (!state.apiKey.trim()) {
       addAgentMessage(
         "error",
         "Video AI (Omni 1.2 Flash)",
         state.lang === "hi"
-          ? "Prompt तैयार है! लेकिन Video AI चलाने के लिए Gemini API Key नहीं मिली। आप ऊपर 'Copy' से यह prompt कॉपी कर सकते हैं या API Keys में Gemini key जोड़ें।"
-          : "Prompt is ready! Add your Gemini API key to generate the video, or tap Copy above to use this prompt elsewhere."
+          ? "Prompt तैयार है! लेकिन Reference Images या Video AI चलाने के लिए Gemini API Key नहीं मिली। आप ऊपर 'Copy' से यह prompt कॉपी कर सकते हैं।"
+          : "Prompt is ready! Add your Gemini API key to generate images/video, or tap Copy above."
       );
       showToast(t("toastNeedKey"));
       return;
     }
 
-    // STEP 2: Hand off directly to Video AI (Gemini Omni 1.2 Flash)
+    // STEP 2: Auto Reference Images (Gate 1: Credit Approval -> Generate -> Gate 2: Image Approval)
+    if (
+      !previousInteractionId &&
+      activeRefs.length === 0 &&
+      els.autoRefsToggle.checked &&
+      plannedRefs.length > 0
+    ) {
+      els.progressCard.classList.add("hidden");
+      clearInterval(state.timerHandle);
+
+      const imgCreditChoice = await requestApproval({
+        title:
+          state.lang === "hi"
+            ? "Reference Images के लिए Credit Approval"
+            : "Approve Credits for Reference Images",
+        badge: `${plannedRefs.length} Image${plannedRefs.length > 1 ? "s" : ""} · Credits`,
+        desc:
+          state.lang === "hi"
+            ? `Director AI ने ${plannedRefs.length} reference image सुझाई हैं। क्या आप ${IMAGE_MODEL} से इन्हें बनाने के लिए अपने Gemini API credits इस्तेमाल करने की अनुमति देते हैं?`
+            : `Director AI recommends ${plannedRefs.length} reference image(s). Allow using your Gemini API credits (${IMAGE_MODEL}) to generate them?`,
+        refs: plannedRefs,
+        buttons: [
+          {
+            label:
+              state.lang === "hi"
+                ? "हाँ, Images बनाएँ (Use Credits)"
+                : "Approve & Generate Images",
+            value: "approve",
+            primary: true
+          },
+          {
+            label: state.lang === "hi" ? "Skip Images" : "Skip Images",
+            value: "skip"
+          },
+          {
+            label: state.lang === "hi" ? "Cancel" : "Cancel",
+            value: "cancel"
+          }
+        ]
+      });
+
+      if (imgCreditChoice === "cancel") {
+        addAgentMessage(
+          "director",
+          getDirectorLabel(),
+          state.lang === "hi" ? "आपने रद्द कर दिया — कोई credit इस्तेमाल नहीं हुआ।" : "Cancelled — no credits were used."
+        );
+        return;
+      }
+
+      if (imgCreditChoice === "approve") {
+        els.progressCard.classList.remove("hidden");
+        startTimer();
+        const generatedRefs = [];
+        for (let i = 0; i < plannedRefs.length; i++) {
+          const refPlan = plannedRefs[i];
+          els.progressDesc.textContent =
+            state.lang === "hi"
+              ? `Reference image ${i + 1}/${plannedRefs.length} बन रही है (${refPlan.label})...`
+              : `Generating reference image ${i + 1}/${plannedRefs.length} (${refPlan.label})...`;
+          const genImg = await generateReferenceImage(
+            refPlan.prompt,
+            state.abortController.signal
+          );
+          generatedRefs.push({
+            ...genImg,
+            label: refPlan.label,
+            prompt: refPlan.prompt
+          });
+        }
+
+        els.progressCard.classList.add("hidden");
+        clearInterval(state.timerHandle);
+
+        addAgentMessage(
+          "director",
+          "Image AI → You",
+          state.lang === "hi"
+            ? `${generatedRefs.length} reference image तैयार हैं! वीडियो में इस्तेमाल करने से पहले कृपया देखकर approve करें।`
+            : `${generatedRefs.length} reference image(s) generated! Please review and approve before sending to Video AI.`
+        );
+
+        const refReviewChoice = await requestApproval({
+          title:
+            state.lang === "hi"
+              ? "Reference Images को Approve करें"
+              : "Approve Generated Reference Images",
+          badge: "Preview",
+          desc:
+            state.lang === "hi"
+              ? "क्या ये reference images सही हैं? Approve करने पर यही images वीडियो बनाने के लिए Video AI को भेजी जाएँगी।"
+              : "Do these reference images look good? If approved, they will be sent to Video AI.",
+          refs: generatedRefs,
+          buttons: [
+            {
+              label:
+                state.lang === "hi"
+                  ? "Approve Images & आगे बढ़ें"
+                  : "Approve Images & Continue",
+              value: "approve",
+              primary: true
+            },
+            {
+              label: state.lang === "hi" ? "Skip Images" : "Skip Images",
+              value: "skip"
+            },
+            {
+              label: state.lang === "hi" ? "Cancel" : "Cancel",
+              value: "cancel"
+            }
+          ]
+        });
+
+        if (refReviewChoice === "cancel") {
+          addAgentMessage(
+            "director",
+            getDirectorLabel(),
+            state.lang === "hi" ? "वीडियो step रद्द किया गया — video credits सुरक्षित हैं।" : "Video step cancelled — no video credits used."
+          );
+          return;
+        }
+        if (refReviewChoice === "approve") {
+          activeRefs = generatedRefs;
+        }
+      }
+    }
+
+    // STEP 3: Gate 3 — ALWAYS ask explicit approval before spending Gemini VIDEO credits!
+    els.progressCard.classList.add("hidden");
+    clearInterval(state.timerHandle);
+
+    const videoApproval = await requestApproval({
+      title:
+        state.lang === "hi"
+          ? "Video बनाने के लिए Credit Approval"
+          : "Approve Credits for Video Generation",
+      badge: `${state.aspectRatio} · ${state.resolution} · ${effectiveDuration}s`,
+      desc:
+        state.lang === "hi"
+          ? `क्या आप ${VIDEO_MODEL} (${activeRefs.length} reference image(s) के साथ) से यह वीडियो बनाने के लिए अपने Gemini API credits इस्तेमाल करने की अनुमति देते हैं?`
+          : `Allow using your Gemini API credits (${VIDEO_MODEL}, ${activeRefs.length} reference image(s)) to generate this video?`,
+      promptPreview: finalPrompt,
+      buttons: [
+        {
+          label:
+            state.lang === "hi"
+              ? "Approve & Video बनाएँ (Use Credits)"
+              : "Approve & Generate Video",
+          value: "approve",
+          primary: true
+        },
+        {
+          label: state.lang === "hi" ? "सिर्फ़ Prompt Copy करें" : "Copy Prompt Only",
+          value: "copy"
+        },
+        {
+          label: state.lang === "hi" ? "Cancel" : "Cancel",
+          value: "cancel"
+        }
+      ]
+    });
+
+    if (videoApproval === "copy") {
+      await copyText(finalPrompt);
+      return;
+    }
+    if (videoApproval !== "approve") {
+      addAgentMessage(
+        "director",
+        getDirectorLabel(),
+        state.lang === "hi" ? "वीडियो जनरेशन रद्द किया गया — कोई video credit इस्तेमाल नहीं हुआ।" : "Video generation cancelled — no video credits used."
+      );
+      return;
+    }
+
+    // STEP 4: Hand off approved prompt + approved reference images to Video AI
+    els.progressCard.classList.remove("hidden");
+    startTimer();
     els.progressDesc.textContent = t("videoWorking");
     addAgentMessage(
       "video",
       "Video AI (Omni 1.2 Flash)",
       state.lang === "hi"
-        ? `Director AI से prompt मिल गया (${state.aspectRatio}, ${state.resolution}, ${effectiveDuration}s)। अब वीडियो बना रहा हूँ...`
-        : `Received prompt from Director AI (${state.aspectRatio}, ${state.resolution}, ${effectiveDuration}s). Generating video...`
+        ? `आपकी approval मिल गई (${state.aspectRatio}, ${state.resolution}, ${effectiveDuration}s, ${activeRefs.length} ref image)। अब वीडियो बना रहा हूँ...`
+        : `Approved (${state.aspectRatio}, ${state.resolution}, ${effectiveDuration}s, ${activeRefs.length} ref image(s)). Generating video...`
     );
 
     let input;
     if (previousInteractionId) {
       input = finalPrompt;
-    } else if (state.mode === "image" && state.firstFrame && state.lastFrame) {
+    } else if (activeRefs.length >= 2) {
       input = [
-        { type: "image", data: state.firstFrame.data, mime_type: state.firstFrame.mimeType },
-        { type: "image", data: state.lastFrame.data, mime_type: state.lastFrame.mimeType },
-        {
-          type: "text",
-          text: `Use the first image as the starting frame and the second image as the final frame. ${finalPrompt}`
-        }
+        { type: "image", data: activeRefs[0].data, mime_type: activeRefs[0].mimeType },
+        { type: "image", data: activeRefs[1].data, mime_type: activeRefs[1].mimeType },
+        { type: "text", text: finalPrompt }
       ];
-    } else if (state.mode === "image" && state.firstFrame) {
+    } else if (activeRefs.length === 1) {
       input = [
-        { type: "image", data: state.firstFrame.data, mime_type: state.firstFrame.mimeType },
-        {
-          type: "text",
-          text: `Use this image as the starting frame. ${finalPrompt}`
-        }
+        { type: "image", data: activeRefs[0].data, mime_type: activeRefs[0].mimeType },
+        { type: "text", text: finalPrompt }
       ];
     } else {
       input = finalPrompt;
@@ -1040,6 +1395,7 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
     }
   } finally {
     clearInterval(state.timerHandle);
+    hideApproval();
     state.abortController = null;
     els.progressCard.classList.add("hidden");
     els.progressDesc.textContent = t("generatingDesc");
