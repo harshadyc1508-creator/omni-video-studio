@@ -810,6 +810,16 @@ function requestApproval({
   buttons = []
 }) {
   return new Promise((resolve) => {
+    const autoCancel = setTimeout(() => {
+      hideApproval();
+      resolve("cancel");
+    }, 10 * 60 * 1000);
+    const done = (value) => {
+      clearTimeout(autoCancel);
+      hideApproval();
+      resolve(value);
+    };
+
     els.approvalTitle.textContent = title;
     els.approvalBadge.textContent = badge;
     els.approvalDesc.textContent = desc;
@@ -856,10 +866,7 @@ function requestApproval({
       btn.type = "button";
       btn.className = "btn-primary";
       btn.textContent = b.label;
-      btn.addEventListener("click", () => {
-        hideApproval();
-        resolve(b.value);
-      });
+      btn.addEventListener("click", () => done(b.value));
       els.approvalActions.appendChild(btn);
     });
 
@@ -871,10 +878,7 @@ function requestApproval({
         btn.type = "button";
         btn.className = "btn-secondary";
         btn.textContent = b.label;
-        btn.addEventListener("click", () => {
-          hideApproval();
-          resolve(b.value);
-        });
+        btn.addEventListener("click", () => done(b.value));
         row.appendChild(btn);
       });
       els.approvalActions.appendChild(row);
@@ -886,11 +890,10 @@ function requestApproval({
 }
 
 function parseDirectorJSON(rawText, fallbackIdea) {
-  const cleaned = String(rawText || "")
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
+  const raw = String(rawText || "");
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  const cleaned = start !== -1 && end > start ? raw.slice(start, end + 1) : raw.trim();
   try {
     const obj = JSON.parse(cleaned);
     if (obj && typeof obj.prompt === "string" && obj.prompt.trim()) {
@@ -912,7 +915,7 @@ function parseDirectorJSON(rawText, fallbackIdea) {
   return {
     summary: "Director AI ने prompt तैयार कर दिया।",
     reference_images: [],
-    prompt: cleaned || fallbackIdea
+    prompt: fallbackIdea
   };
 }
 
@@ -1121,6 +1124,10 @@ async function runVideoGeneration({ promptText, previousInteractionId = null }) 
 
   state.abortController = new AbortController();
   let finalPrompt = promptText;
+  const manualVo = els.voToggle.checked ? els.voInput.value.trim() : "";
+  if (!useAutoDirector && manualVo) {
+    finalPrompt = `${promptText}\n\nVoiceover & Audio (native Hindi, narrator off-screen, character's mouth stays closed): "${manualVo}"`;
+  }
   let plannedRefs = [];
   let activeRefs = [];
 
